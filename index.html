@@ -228,6 +228,8 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .orow input[type=number]{width:90px}
 .cond{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin-bottom:8px;background:#08203a;border:1px solid var(--line);border-radius:8px}
 .cond input[type=number]{width:80px}
+.cond input[type=text]{width:170px;max-width:100%}
+.ores{overflow-wrap:anywhere}
 .cond{position:relative}
 .cond.hasrm{padding-right:46px}
 .cond .rm{position:absolute;top:8px;right:8px;width:30px;height:30px;margin:0;border-radius:7px}
@@ -629,7 +631,7 @@ body.tagmode #toast,body.tagmode #warn{bottom:calc(76px + env(safe-area-inset-bo
       </section>
     </div>
   </div>
-  <div id="buildTag">Tool Version 28/11/2026 07:18</div>
+  <div id="buildTag">Tool Version 26/12/2026 19:17</div>
 </main>
 
 <main class="pane" id="pane-sim">
@@ -2049,24 +2051,30 @@ function simReturn(uid) {                         // click a card in the hand: b
 /* ---------- hand odds ---------- */
 const OPS = { eq: '=', gt: '>', lt: '<', le: '≤', ge: '≥' };
 const CMP = { eq: (a, b) => a === b, gt: (a, b) => a > b, lt: (a, b) => a < b, le: (a, b) => a <= b, ge: (a, b) => a >= b };
-const odds = { hand: 5, conds: [{ tag: '', op: 'ge', n: 1 }] };
-const oddsDeck = () => { const d = []; state.entries.forEach(e => { if (e.zone === 'main') for (let i = 0; i < e.qty; i++) d.push(e.tags || []); }); return d; };
+const odds = { deck: 40, main: null, hand: 5, conds: [{ def: 'Card A', name: 'Card A', k: 3, op: 'ge', n: 1 }] };   // every number is typed in; k = how many such cards are in the deck
+const oNew = () => {                               // a new condition takes the first letter that is not in use: Card A, Card B, Card C...
+  let i = 0, def; do { def = 'Card ' + (i < 26 ? String.fromCharCode(65 + i) : i + 1); i++; } while (odds.conds.some(c => c.def === def));
+  return { def, name: def, k: 3, op: 'ge', n: 1 };
+};
+const oName = c => esc(c.name.trim() || c.def);    // an emptied name falls back to its default
 const oMsg = t => `<div class="empty">${t}</div>`;
+const oVal = v => Number.isNaN(v) ? '' : v;
 function oddsRender() {
-  const body = $('#oddsBody'), deck = oddsDeck();
-  if (!deck.length) { body.innerHTML = oMsg('Add cards to the Main Deck in the Deck Builder tab first.'); return; }
-  if (!state.tags.length) { body.innerHTML = oMsg('Create tags and label your cards in the Deck Builder tab first.'); return; }
-  odds.conds.forEach(c => { if (!state.tags.includes(c.tag)) c.tag = state.tags[0]; });
-  const tagOpts = c => tagsSorted().map(t => `<option value="${esc(t)}"${t === c.tag ? ' selected' : ''}>${esc(t)} (${deck.filter(x => x.includes(t)).length})</option>`).join('');
-  body.innerHTML = `<div class="hint" style="margin-bottom:12px">Uses the Main Deck of the deck open in the Deck Builder (${deck.length} cards). The number next to each tag is how many cards in the deck carry it.</div>
-    <div class="orow"><label for="oHand">Cards In Hand</label><input type="number" id="oHand" inputmode="numeric" pattern="[0-9]*" min="1" max="${deck.length}" value="${Number.isNaN(odds.hand) ? '' : odds.hand}"></div>
-    ${odds.conds.map((c, i) => `<div class="cond${odds.conds.length > 1 ? ' hasrm' : ''}" data-ci="${i}">
+  const body = $('#oddsBody'), main = zoneCount('main');
+  if (main !== odds.main) { odds.main = main; odds.deck = main || 40; }              // starts from the Main Deck size; a typed size stays until the Main Deck size changes
+  const many = odds.conds.length > 1, num = 'type="number" inputmode="numeric" pattern="[0-9]*"';
+  body.innerHTML = `<div class="hint" style="margin-bottom:12px">Type the numbers yourself. Cards In Deck starts at the size of your Main Deck (or 40 if it is empty).${many ? ' Each condition is a separate group: a card can only count for one of them.' : ''}</div>
+    <div class="orow"><label for="oDeck">Cards In Deck</label><input ${num} id="oDeck" min="1" max="1000" value="${oVal(odds.deck)}"></div>
+    <div class="orow"><label for="oHand">Cards In Hand</label><input ${num} id="oHand" min="1" value="${oVal(odds.hand)}"></div>
+    ${odds.conds.map((c, i) => `<div class="cond${many ? ' hasrm' : ''}" data-ci="${i}">
       <span>I Want</span>
       <select data-f="op">${Object.entries(OPS).map(([k, v]) => `<option value="${k}"${k === c.op ? ' selected' : ''}>${v}</option>`).join('')}</select>
-      <input type="number" data-f="n" inputmode="numeric" pattern="[0-9]*" min="0" value="${Number.isNaN(c.n) ? '' : c.n}">
-      <span>Cards Tagged</span>
-      <select data-f="tag">${tagOpts(c)}</select>
-      ${odds.conds.length > 1 ? `<button class="rm" data-orm="${i}" title="Remove Condition">✕</button>` : ''}
+      <input ${num} data-f="n" min="0" aria-label="Cards wanted in hand" value="${oVal(c.n)}">
+      <input type="text" data-f="name" maxlength="40" autocomplete="off" aria-label="Card name" placeholder="${esc(c.def)}" value="${esc(c.name)}">
+      <span>Out Of</span>
+      <input ${num} data-f="k" min="0" aria-label="Copies in the deck" value="${oVal(c.k)}">
+      <span>Copies In Deck</span>
+      ${many ? `<button class="rm" data-orm="${i}" title="Remove Condition">✕</button>` : ''}
     </div>`).join('')}
     <div class="orow"><button id="oAdd">+ Add Condition</button></div>
     <div id="oRes" class="ores"></div>`;
@@ -2074,82 +2082,45 @@ function oddsRender() {
 }
 function oddsCompute() {
   const out = $('#oRes'); if (!out) return;
-  const deck = oddsDeck(), N = deck.length, n = odds.hand, conds = odds.conds;
-  if (!Number.isInteger(n) || n < 1) { out.innerHTML = oMsg('Enter how many cards are in your hand.'); return; }
-  if (n > N) { out.innerHTML = oMsg(`Your hand can't be bigger than the Main Deck (${N} cards).`); return; }
-  if (conds.some(c => !Number.isInteger(c.n) || c.n < 0)) { out.innerHTML = oMsg('Enter how many cards you want (0 or more).'); return; }
+  const N = odds.deck, n = odds.hand, conds = odds.conds, bad = v => !Number.isInteger(v) || v < 0;
+  if (bad(N) || N < 1 || N > 1000) { out.innerHTML = oMsg('Enter how many cards are in your deck (1 to 1000).'); return; }
+  if (bad(n) || n < 1) { out.innerHTML = oMsg('Enter how many cards are in your hand.'); return; }
+  if (n > N) { out.innerHTML = oMsg(`Your hand can't be bigger than the deck (${N} cards).`); return; }
+  if (conds.some(c => bad(c.n))) { out.innerHTML = oMsg('Enter how many cards you want (0 or more).'); return; }
+  if (conds.some(c => bad(c.k))) { out.innerHTML = oMsg('Enter how many copies are in the deck (0 or more).'); return; }
+  const used = conds.reduce((s, c) => s + c.k, 0);
+  if (used > N) { out.innerHTML = oMsg(`The copies add up to ${used}, but the deck has only ${N} cards.`); return; }
   const lf = [0]; for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);
   const lC = (a, b) => lf[a] - lf[b] - lf[a - b];
-  const pct = v => (v * 100).toFixed(2) + '%';
-  const info = conds.map(c => {
-    const K = deck.filter(x => x.includes(c.tag)).length, p = [];
-    for (let x = 0; x <= n; x++) p.push(x > K || n - x > N - K ? 0 : Math.exp(lC(K, x) + lC(N - K, n - x) - lC(N, n)));
-    const sum = (a, b) => { let s = 0; for (let x = Math.max(a, 0); x <= Math.min(b, n); x++) s += p[x]; return s; };
-    const k = c.n;
-    return { c, K, mean: n * K / N, r: { eq: sum(k, k), lt: sum(0, k - 1), le: sum(0, k), gt: sum(k + 1, n), ge: sum(k, n) } };
-  });
-  if (info.length === 1) {
-    const { c, K, mean, r } = info[0], k = c.n;
-    const rows = [['eq', `= ${k}`], ['lt', `< ${k}`], ['le', `≤ ${k}`], ['gt', `> ${k}`], ['ge', `≥ ${k}`]];
-    out.innerHTML = `<div class="hint">"${esc(c.tag)}": ${K} of ${N} cards in the Main Deck · ${n}-card hand</div>
-      <table class="otbl">${rows.map(([key, label]) => `<tr class="${key === c.op ? 'sel' : ''}"><td>${label}</td><td class="bar"><div class="obar"><i style="width:${(r[key] * 100).toFixed(1)}%"></i></div></td><td class="pc">${pct(r[key])}</td></tr>`).join('')}</table>
-      <p>On average you'll have <b>${mean.toFixed(2)}</b> "${esc(c.tag)}" card${mean === 1 ? '' : 's'} in a ${n}-card hand.</p>`;
+  const hyp = (D, K, h, x) => x > K || x > h || h - x > D - K ? 0 : Math.exp(lC(K, x) + lC(D - K, h - x) - lC(D, h));   // chance of exactly x of the K cards when h cards are taken from D
+  const pct = v => (Math.min(1, v) * 100).toFixed(2) + '%';
+  const single = (c, op) => { let s = 0; for (let x = 0; x <= n; x++) if (CMP[op](x, c.n)) s += hyp(N, c.k, n, x); return s; };
+  if (conds.length === 1) {
+    const c = conds[0], mean = n * c.k / N;
+    out.innerHTML = `<div class="hint">${oName(c)}: ${c.k} of ${N} cards in the deck · ${n}-card hand</div>
+      <table class="otbl">${['eq', 'lt', 'le', 'gt', 'ge'].map(op => { const v = single(c, op); return `<tr class="${op === c.op ? 'sel' : ''}"><td>${esc(OPS[op])} ${c.n}</td><td class="bar"><div class="obar"><i style="width:${(Math.min(1, v) * 100).toFixed(1)}%"></i></div></td><td class="pc">${pct(v)}</td></tr>`; }).join('')}</table>
+      <p>On average you'll have <b>${mean.toFixed(2)}</b> ${oName(c)} in a ${n}-card hand.</p>`;
     return;
   }
-  // several conditions at once: exact count over every way the hand can be made up (falls back to a fixed-seed simulation if that is too big)
-  const mTot = conds.length, masks = new Map();
-  deck.forEach(x => { let mk = 0; conds.forEach((c, q) => { if (x.includes(c.tag)) mk |= 1 << q; }); masks.set(mk, (masks.get(mk) || 0) + 1); });
-  const groups = [...masks.entries()].filter(([mk]) => mk !== 0), zeroN = masks.get(0) || 0;
-  let comb = 1; for (let i = 1; i <= groups.length; i++) comb = comb * (n + i) / i;
-  if (comb <= 3e6) {
-    let hitP = 0; const cnt0 = new Array(mTot).fill(0);
-    const rec = (gi, left, lp, cnt) => {
-      if (gi === groups.length) {
-        if (left > zeroN) return;
-        let ok = true; for (let q = 0; q < mTot && ok; q++) ok = (CMP[conds[q].op] || CMP.ge)(cnt[q], conds[q].n);
-        if (ok) hitP += Math.exp(lp + lC(zeroN, left) - lC(N, n));
-        return;
-      }
-      const [mk, c] = groups[gi];
-      for (let x = 0; x <= Math.min(c, left); x++) {
-        const nc = cnt.slice(); for (let q = 0; q < mTot; q++) if (mk >> q & 1) nc[q] += x;
-        rec(gi + 1, left - x, lp + lC(c, x), nc);
-      }
-    };
-    rec(0, n, 0, cnt0);
-    out.innerHTML = `<div class="hint">Chance that all ${mTot} conditions are true in the same ${n}-card hand</div>
-    <div class="obig">${pct(hitP)}</div>
+  // several conditions at once, exact: deal with one group after another; p[j] = chance that the groups so far are all satisfied using j cards of the hand
+  let p = new Array(n + 1).fill(0), D = N; p[0] = 1;
+  conds.forEach(c => {
+    const q = new Array(n + 1).fill(0);
+    p.forEach((v, j) => { if (v) for (let x = 0; x <= Math.min(c.k, n - j); x++) if (CMP[c.op](x, c.n)) q[j + x] += v * hyp(D, c.k, n - j, x); });
+    p = q; D -= c.k;
+  });
+  out.innerHTML = `<div class="hint">Chance that all ${conds.length} conditions are true in the same ${n}-card hand</div>
+    <div class="obig">${pct(p.reduce((s, v) => s + v, 0))}</div>
     <div class="hint">Calculated exactly, so it is the same every time.</div>
     <h3>Each Condition On Its Own</h3>
-    <table class="otbl">${info.map(({ c, K, r }) => `<tr><td>${OPS[c.op]} ${c.n} "${esc(c.tag)}" <span class="hint">(${K} in deck)</span></td><td class="pc">${pct(r[c.op])}</td></tr>`).join('')}</table>`;
-    return;
-  }
-  let seed = 123456789; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const has = conds.map(c => deck.map(x => x.includes(c.tag) ? 1 : 0)), m = conds.length, T = 200000;
-  const idx = Array.from({ length: N }, (_, i) => i), cnt = new Array(m);
-  let hit = 0;
-  for (let t = 0; t < T; t++) {
-    cnt.fill(0);
-    for (let i = 0; i < n; i++) {
-      const j = i + Math.floor(rnd() * (N - i)), v = idx[j]; idx[j] = idx[i]; idx[i] = v;
-      for (let q = 0; q < m; q++) cnt[q] += has[q][v];
-    }
-    let ok = true;
-    for (let q = 0; q < m && ok; q++) { const c = conds[q]; ok = (CMP[c.op] || CMP.ge)(cnt[q], c.n); }
-    if (ok) hit++;
-  }
-  out.innerHTML = `<div class="hint">Chance that all ${m} conditions are true in the same ${n}-card hand</div>
-    <div class="obig">≈ ${pct(hit / T)}</div>
-    <div class="hint">Too many combinations to count exactly, so this is estimated from ${T.toLocaleString('en-US')} random hands (the same result every time, but it can be off by about 0.2%).</div>
-    <h3>Each Condition On Its Own</h3>
-    <table class="otbl">${info.map(({ c, K, r }) => `<tr><td>${OPS[c.op]} ${c.n} "${esc(c.tag)}" <span class="hint">(${K} in deck)</span></td><td class="pc">${pct(r[c.op])}</td></tr>`).join('')}</table>`;
+    <table class="otbl">${conds.map(c => `<tr><td>${esc(OPS[c.op])} ${c.n} ${oName(c)} <span class="hint">(${c.k} in deck)</span></td><td class="pc">${pct(single(c, c.op))}</td></tr>`).join('')}</table>`;
 }
 $('#oddsBody').addEventListener('input', ev => {
-  const t = ev.target;
-  if (t.id === 'oHand') odds.hand = t.value === '' ? NaN : +t.value;
+  const t = ev.target, v = t.value === '' ? NaN : +t.value;
+  if (t.id === 'oDeck') odds.deck = v;
+  else if (t.id === 'oHand') odds.hand = v;
   else { const row = t.closest('[data-ci]'); if (!row || !t.dataset.f) return;
-    const c = odds.conds[+row.dataset.ci], f = t.dataset.f;
-    if (f === 'n') c.n = t.value === '' ? NaN : +t.value; else c[f] = t.value; }
+    odds.conds[+row.dataset.ci][t.dataset.f] = t.dataset.f === 'op' || t.dataset.f === 'name' ? t.value : v; }
   oddsCompute();
 });
 document.addEventListener('click', ev => {
@@ -2161,20 +2132,20 @@ document.addEventListener('click', ev => {
   if (t.id === 'simNew') { simSync(); simNewHand(); return; }
   if (t.id === 'simDraw') { simSync(); if (simDraw()) { simReorder(); renderSim(); } return; }
   if (t.id === 'simShuffle') { simSync(); simShuffle(); return; }
-  if (t.id === 'oAdd') { odds.conds.push({ tag: state.tags[0] || '', op: 'ge', n: 1 }); oddsRender(); return; }
+  if (t.id === 'oAdd') { odds.conds.push(oNew()); oddsRender(); return; }
   const rm = t.closest('[data-orm]');
   if (rm) { odds.conds.splice(+rm.dataset.orm, 1); oddsRender(); }
 });
 
 if (TOUCH) {                                    // bottom selection sheet replaces native <select> pickers
-  const SEL = '#deckSelect, #fFormat, select[data-f="op"], select[data-f="tag"]';
+  const SEL = '#deckSelect, #fFormat, select[data-f="op"]';
   const sheet = document.getElementById('selSheet'), box = document.getElementById('selBox');
   let cur = null;
   const closeSheet = () => { sheet.classList.remove('open'); cur = null; };
   const openSheet = (sel) => {
     if (sel.disabled) return;
     cur = sel; box.innerHTML = '';
-    const lab = sel.getAttribute('aria-label') || sel.title || (sel.id === 'deckSelect' ? 'Saved Decks' : sel.id === 'fFormat' ? 'Format' : sel.dataset.f === 'op' ? 'Comparison' : 'Tag');
+    const lab = sel.getAttribute('aria-label') || sel.title || (sel.id === 'deckSelect' ? 'Saved Decks' : sel.id === 'fFormat' ? 'Format' : 'Comparison');
     const t = document.createElement('div'); t.className = 'sttl'; t.textContent = lab; box.appendChild(t);
     Array.from(sel.options).forEach((o, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i;
